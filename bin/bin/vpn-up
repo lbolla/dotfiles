@@ -1,11 +1,4 @@
 #!/bin/bash
 
-COUNTRY=${1@U}
-if [[ -z $COUNTRY ]]
-then 
-	PARAMS="-f"
-else
-	NUM=${2:-'1'}
-	PARAMS="CH-${COUNTRY}#${NUM}"
-fi
-protonvpn-cli c ${PARAMS} && sudo nextdns stop
+sudo nextdns stop
+protonvpn connect $*

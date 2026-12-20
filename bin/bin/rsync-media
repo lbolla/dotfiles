@@ -5,11 +5,15 @@ set -euo pipefail
 
 DEST_MOUNT="/mnt/WDElements"
 
-# Array of source directories relative to HOME
-SOURCES=(
+# Accumulate-only sources (never delete from external drive)
+ACCUMULATE_SOURCES=(
   "$HOME/Videos"
-  "$HOME/Pictures"
   "$HOME/Music"
+)
+
+# Mirrored sources (reflect moves/deletes made on laptop)
+MIRROR_SOURCES=(
+  "$HOME/Pictures"
 )
 
 # 1. Check if destination directory is an active mount point
@@ -22,17 +26,21 @@ echo "=================================================="
 echo "Starting backup to $DEST_MOUNT at $(date)"
 echo "=================================================="
 
-# 2. Iterate and sync each directory
-for SRC in "${SOURCES[@]}"; do
+# 2. Sync accumulate-only directories (no --delete)
+for SRC in "${ACCUMULATE_SOURCES[@]}"; do
   if [ -d "$SRC" ]; then
-    echo "--> Syncing $SRC to $DEST_MOUNT/..."
-    
-    # Flags explanation:
-    # -a : Archive mode (preserves permissions, timestamps, symlinks, owners)
-    # -v : Verbose output
-    # -h : Human-readable numbers
-    # --progress : Show progress during transfer
+    echo "--> Accumulating $SRC to $DEST_MOUNT/..."
     rsync -avh --progress "$SRC" "$DEST_MOUNT/"
+  else
+    echo "[WARNING] Source directory $SRC does not exist. Skipping."
+  fi
+done
+
+# 3. Mirror managed directories (--delete-after)
+for SRC in "${MIRROR_SOURCES[@]}"; do
+  if [ -d "$SRC" ]; then
+    echo "--> Mirroring $SRC to $DEST_MOUNT/..."
+    rsync -avh --delete-after --progress "$SRC" "$DEST_MOUNT/"
   else
     echo "[WARNING] Source directory $SRC does not exist. Skipping."
   fi

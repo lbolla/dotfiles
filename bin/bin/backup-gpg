@@ -1,0 +1,31 @@
+#!/bin/bash
+
+set -euo pipefail
+
+BACKUP_DIR=$(mktemp -d /dev/shm/gpg-backup.XXXXXX)
+cleanup() {
+  shred -u "$BACKUP_DIR"/* 2>/dev/null || true
+  rmdir "$BACKUP_DIR" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+KEY_ID="${1:-0x0DF83D43C5750E74}"
+
+# 1. Public key
+gpg --armor --export "$KEY_ID" > "$BACKUP_DIR/public.asc"
+
+# 2. Secret primary + subkeys (still protected by your GPG passphrase)
+gpg --armor --export-secret-keys "$KEY_ID" > "$BACKUP_DIR/secret.asc"
+
+# 3. Trust database (so [ultimate] trust is preserved on restore)
+gpg --export-ownertrust > "$BACKUP_DIR/ownertrust.txt"
+
+# 4. Revocation certificate (in case your key is ever lost or compromised)
+gpg --gen-revoke "$KEY_ID" > "$BACKUP_DIR/revoke.asc"
+
+# 5. Bundle & encrypt symmetrically with AES-256 (quantum-resistant)
+tar -C "$BACKUP_DIR" -czf - . \
+  | gpg --symmetric --cipher-algo AES256 --s2k-digest-algo SHA512 \
+  > ~/gpg-backup-"$(date +%F)".tar.gz.gpg
+
+# 6. Cleanup happens via EXIT trap

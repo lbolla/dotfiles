@@ -1,0 +1,20 @@
+#!/bin/bash
+
+# Dry-run verification of an encrypted GPG backup in an isolated GNUPGHOME.
+# Does not modify ~/.gnupg.
+set -euo pipefail
+
+BACKUP_FILE="${1:?Usage: $(basename "$0") <gpg-backup.tar.gz.gpg>}"
+
+TEST_HOME=$(mktemp -d /dev/shm/gpg-restore.XXXXXX)
+cleanup() {
+  GNUPGHOME="$TEST_HOME" gpgconf --kill gpg-agent 2>/dev/null || true
+  find "$TEST_HOME" -type f -exec shred -u {} + 2>/dev/null || true
+  rm -rf "$TEST_HOME" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+gpg -qd "$BACKUP_FILE" | tar -C "$TEST_HOME" -xzf -
+GNUPGHOME="$TEST_HOME" gpg --import "$TEST_HOME/public.asc" "$TEST_HOME/secret.asc"
+GNUPGHOME="$TEST_HOME" gpg --import-ownertrust "$TEST_HOME/ownertrust.txt"
+GNUPGHOME="$TEST_HOME" gpg --list-secret-keys
